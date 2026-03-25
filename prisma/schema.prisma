@@ -1,0 +1,201 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  STUDENT
+  INSTRUCTOR
+  FACULTY_ADVISOR
+  HOD
+  JUNIOR_ASSISTANT
+  SUPERINTENDENT
+  DR_ACADEMICS
+  DEAN
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum WorkflowStepStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SKIPPED
+}
+
+enum Priority {
+  NORMAL
+  URGENT
+}
+
+enum ReasonCategory {
+  ACADEMIC
+  MEDICAL
+  PERSONAL
+}
+
+enum Program {
+  BTECH
+  MTECH
+  PHD
+}
+
+model User {
+  id         String   @id @default(cuid())
+  name       String
+  email      String   @unique
+  password   String
+  role       Role
+  department String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  student          Student?
+  advisedStudents  Student[]      @relation("AdvisorStudents")
+  instructedCourses Course[]
+  workflowSteps    WorkflowStep[]
+  hodMappings      HODMapping[]
+  substituteAssignments  SubstituteAssignment[] @relation("OriginalUserSubs")
+  actingAssignments      SubstituteAssignment[] @relation("SubstituteUserSubs")
+
+  @@map("users")
+}
+
+model Student {
+  id      String  @id @default(cuid())
+  userId  String  @unique
+  entryNo String  @unique
+  program Program @default(BTECH)
+  year    Int
+  batch   Int
+
+  // Relations
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  advisor     User?       @relation("AdvisorStudents", fields: [advisorId], references: [id])
+  advisorId   String?
+  requests    Request[]
+
+  @@map("students")
+}
+
+model Course {
+  id           String  @id @default(cuid())
+  courseCode   String  @unique
+  courseName   String
+  department   String
+  instructorId String?
+
+  // Relations
+  instructor User?     @relation(fields: [instructorId], references: [id])
+  requests   Request[]
+
+  @@map("courses")
+}
+
+model HODMapping {
+  id         String @id @default(cuid())
+  department String
+  year       Int
+  hodId      String
+
+  // Relations
+  hod  User     @relation(fields: [hodId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([department, year])
+  @@map("hod_mappings")
+}
+
+model Request {
+  id               String         @id @default(cuid())
+  studentId        String
+  requestType      String
+  subject          String
+  description      String
+  courseId         String?
+  courseCode       String?
+  courseName       String?
+  instructorName   String?
+  instructorEmail  String?
+  advisorName      String?
+  advisorEmail     String?
+  status           RequestStatus  @default(PENDING)
+  currentStage     String         @default("SUBMITTED")
+  priority         Priority       @default(NORMAL)
+  affectedSemester String?
+  reasonCategory   ReasonCategory @default(ACADEMIC)
+  isCourseRelated  Boolean        @default(false)
+  isDraft          Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  // Relations
+  student       Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course        Course?        @relation(fields: [courseId], references: [id])
+  workflowSteps WorkflowStep[]
+  attachments   Attachment[]
+
+  @@map("requests")
+}
+
+model WorkflowStep {
+  id          String             @id @default(cuid())
+  requestId   String
+  approverId  String?
+  role        Role
+  status      WorkflowStepStatus @default(PENDING)
+  remarks     String?
+  stepOrder   Int
+  delegationNote String?
+  timestamp   DateTime?
+  createdAt   DateTime           @default(now())
+
+  // Relations
+  request  Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  approver User?   @relation(fields: [approverId], references: [id])
+
+  @@map("workflow_steps")
+}
+
+model Attachment {
+  id        String   @id @default(cuid())
+  requestId String
+  fileUrl   String
+  fileName  String
+  fileType  String
+  createdAt DateTime @default(now())
+
+  // Relations
+  request Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@map("attachments")
+}
+
+model SubstituteAssignment {
+  id               String   @id @default(cuid())
+  originalUserId   String
+  substituteUserId String
+  startDate        DateTime
+  endDate          DateTime
+  reason           String?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  originalUser    User @relation("OriginalUserSubs", fields: [originalUserId], references: [id], onDelete: Cascade)
+  substituteUser  User @relation("SubstituteUserSubs", fields: [substituteUserId], references: [id], onDelete: Cascade)
+
+  @@map("substitute_assignments")
+}
